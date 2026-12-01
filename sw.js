@@ -10,11 +10,16 @@
  */
 
 // Definición de contenedores versionados y límites
+/** Nombre de la caja donde se guardan los archivos de la app. Al subir la versión (v2 a v3) la anterior se borra sola. */
 const CACHE_STATIC_NAME = 'static-v2';
+/** Nombre de la caja donde se guardan las respuestas de la API. */
 const CACHE_DYNAMIC_NAME = 'dynamic-v2';
+/** Máximo de copias que se guardan de la API. */
 const DYNAMIC_LIMIT = 5; // Límite máximo de elementos en caché dinámica
+/** Segundos que una copia se considera buena antes de caducar. */
 const TTL_MAX_SECONDS = 30; // Tiempo de vida máximo de 30 segundos para pruebas
 
+/** Archivos básicos que se guardan al instalar para que la app abra sin conexión. */
 const APP_SHELL = [
     '/',
     '/index.html',
@@ -27,6 +32,12 @@ const APP_SHELL = [
     '/bootstrap/bootstrap.min.js'
 ]
 
+/**
+ * Instalación: guarda los archivos básicos de la app y activa este Service Worker sin esperar.
+ * 1. Abre la caja static-v2.
+ * 2. Guarda todos los archivos de APP_SHELL.
+ * 3. Pide activarse ya, sin esperar a que se cierren las pestañas.
+ */
 self.addEventListener('install', (event) => {
     console.log('Instalando servicio de trabajo :)');
     event.waitUntil(
@@ -36,6 +47,13 @@ self.addEventListener('install', (event) => {
     );
 });
 
+/**
+ * Activación: borra las cajas de versiones anteriores y toma el control de las pestañas abiertas.
+ * 1. Define la lista de cajas permitidas.
+ * 2. Pide los nombres de todas las cajas.
+ * 3. Borra las que no están en la lista.
+ * 4. Toma el control de las páginas ya abiertas.
+ */
 self.addEventListener('activate', (event) => {
     const listaBlanca = [CACHE_STATIC_NAME, CACHE_DYNAMIC_NAME];
 
@@ -55,6 +73,12 @@ self.addEventListener('activate', (event) => {
     );
 });
 
+/**
+ * Mantiene la caja dentro del límite: borra la copia más antigua hasta que no sobren (FIFO).
+ * 1. Abre la caja y lista sus copias, de la más vieja a la más nueva.
+ * 2. Si hay más que el máximo, borra la primera.
+ * 3. Se vuelve a llamar para revisar otra vez.
+ */
 function limpiarCacheLimitado(nombreCache, maxElementos){
     return caches.open(nombreCache)
         .then((cache) => {
@@ -68,6 +92,12 @@ function limpiarCacheLimitado(nombreCache, maxElementos){
         });
 }
 
+/**
+ * Copia una respuesta y le agrega la etiqueta x-sw-timestamp con la hora actual.
+ * 1. Copia las cabeceras de la respuesta original.
+ * 2. Añade x-sw-timestamp con la hora en milisegundos.
+ * 3. Lee el contenido y crea una respuesta nueva con las cabeceras actualizadas.
+ */
 function crearRespuestaConTimestamp(respuestaOriginal){
     // 1. Copiar las cabeceras originales de la respuesta
     const nuevasCabeceras = new Headers(respuestaOriginal.headers);
@@ -86,6 +116,12 @@ function crearRespuestaConTimestamp(respuestaOriginal){
         });
 }
 
+/**
+ * Dice si una copia guardada sigue siendo válida (true) o ya caducó (false).
+ * 1. Si no hay copia o no tiene la etiqueta de hora, devuelve false.
+ * 2. Calcula cuántos segundos pasaron desde que se guardó.
+ * 3. Devuelve true si pasaron menos segundos que el máximo.
+ */
 function esRespuestaFresca(respuesta, maxSegundos){
     if (!respuesta) return false;
 
@@ -102,6 +138,13 @@ function esRespuestaFresca(respuesta, maxSegundos){
     return diferenciaSegundos < maxSegundos;
 }
 
+/**
+ * Estrategia "primero la copia", para los archivos de la app.
+ * 1. Busca una copia; si existe y está fresca, la entrega.
+ * 2. Si no, la pide a internet.
+ * 3. Le pone la etiqueta de hora y la guarda en static-v2.
+ * 4. Entrega la respuesta a la página.
+ */
 function cacheFirstEvolucionado(request){
     return caches.match(request)
         .then((respuestaCache) => {
@@ -128,6 +171,13 @@ function cacheFirstEvolucionado(request){
         });
 }
 
+/**
+ * Estrategia "primero internet", para la API.
+ * 1. Pide a internet; si responde 200, le pone la hora, la guarda en dynamic-v2 y recorta a 5 copias.
+ * 2. Si no hay red, busca la copia guardada.
+ * 3. Si la copia sigue fresca, la entrega.
+ * 4. Si no, responde un JSON de aviso con error: true.
+ */
 function networkFirstEvolucionado(request){
     return fetch(request)
         .then((respuestaRed) => {
@@ -168,6 +218,12 @@ function networkFirstEvolucionado(request){
         });
 }
 
+/**
+ * Petición de la página: elige qué estrategia usar según la dirección.
+ * 1. Si es un archivo de la propia app, usa cacheFirstEvolucionado.
+ * 2. Si es la API (jsonplaceholder), usa networkFirstEvolucionado.
+ * 3. Cualquier otra petición se deja al navegador.
+ */
 self.addEventListener('fetch', (event) => {
     const url = new URL(event.request.url);
 
