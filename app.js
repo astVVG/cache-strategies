@@ -1,9 +1,41 @@
+/*
+ * ORDEN DE EJECUCIÓN
+ * 1. Registro del Service Worker (/sw.js)
+ * 2. activarAlmacenamientoPersistente()
+ * 3. DOMContentLoaded -> init()
+ * 4. init() -> getPosts() o showPostDetail() + getCommentsPerId()
+ * 5. fetchJson() -> tarjetas o mensaje de contingencia
+ * 6. clic en #btn-actualizar -> getPosts()
+ */
+
 if ('serviceWorker' in navigator) {
     console.log('Service Worker soportado');
     navigator.serviceWorker.register('/sw.js');
 } else {
     console.log('Service worker no soportado');
 }
+
+// Solicitar protección contra purga automática del SO
+function activarAlmacenamientoPersistente() {
+    if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persisted()
+            .then((esPersistente) => {
+                if (esPersistente) {
+                    console.log('Almacenamiento protegido contra purga automática.');
+                    return;
+                }
+                return navigator.storage.persist()
+                    .then((concedido) => {
+                        console.log(`¿Almacenamiento persistente concedido?: ${concedido}`);
+                    });
+            })
+            .catch((error) => {
+                console.error('No se pudo consultar el almacenamiento persistente:', error);
+            });
+    }
+}
+
+activarAlmacenamientoPersistente();
 
 const API = 'https://jsonplaceholder.typicode.com';
 
@@ -16,12 +48,25 @@ function fetchJson(url) {
         });
 }
 
+function mostrarMensajeContingencia(container, mensaje) {
+    container.replaceChildren();
+    const texto = document.createElement('p');
+    texto.textContent = mensaje;
+    container.appendChild(texto);
+}
+
 function getPosts() {
     const container = document.getElementById('posts-container');
     if (!container) return;
 
     fetchJson(`${API}/posts`).then(posts => {
         if (!posts) return;
+
+        if (posts.error === true) {
+            mostrarMensajeContingencia(container, posts.mensaje);
+            return;
+        }
+
         container.replaceChildren();
 
         posts.forEach(post => {
@@ -86,6 +131,12 @@ function getCommentsPerId(id) {
 
     fetchJson(`${API}/posts/${id}/comments`).then(comments => {
         if (!comments) return;
+
+        if (comments.error === true) {
+            mostrarMensajeContingencia(container, comments.mensaje);
+            return;
+        }
+
         container.replaceChildren();
 
         comments.forEach(comment => {
@@ -123,6 +174,11 @@ function getCommentsPerId(id) {
 function init() {
     if (document.getElementById('posts-container')) {
         getPosts();
+
+        const botonActualizar = document.getElementById('btn-actualizar');
+        if (botonActualizar) {
+            botonActualizar.addEventListener('click', getPosts);
+        }
         return;
     }
 
