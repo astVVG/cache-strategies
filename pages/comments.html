@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comentarios</title>
+    <link rel="stylesheet" href="../bootstrap/bootstrap.min.css">
+</head>
+
+<body class="bg-light">
+    <header class="container my-4">
+        <h1>PWA - 10C</h1>
+        <h1 class="text-center">Comentarios de la publicación</h1>
+    </header>
+
+    <main class="container my-4">
+        <div class="mb-4">
+            <button type="button" class="btn btn-secondary" onclick="window.location.href='posts.html'">
+                Volver
+            </button>
+        </div>
+
+        <section class="mb-4">
+            <h2 id="post-title" class="text-capitalize">Título Post</h2>
+            <p id="post-body" class="text-secondary">Texto del body del post</p>
+        </section>
+
+        <h3 class="mb-3">Comentarios</h3>
+
+        <div class="row g-3" id="comments-container"></div>
+    </main>
+
+    <script src="../bootstrap/bootstrap.min.js"></script>
+    <script src="../app.js"></script>
+</body>
+
+</html>
